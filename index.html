@@ -581,7 +581,7 @@ function ivtLines(k, term, n = S.ivtN || 1) {
   if (term === '15') out.push(asPkg({ name: `Tặng thêm 3 tháng ${v.base}`, sub: 'Mô hình chuỗi từ 3 cửa hàng' + kho, unit: 'tháng/kho', price: v.month, qty: 3 * khoCount, disc: v.month * 3 * khoCount, gift: true, grp: 'ivt' }, n > 1 ? khoCount : 1));
   return out;
 }
-const notesList = () => isRn() ? [NOTES[0], NOTES[1], NOTES[4], ...RN_NOTES()] : S.line === 'inv' ? [...(build().multi ? ['Báo giá gồm nhiều gói hóa đơn để khách hàng tham khảo; khách hàng chọn 1 gói phù hợp.'] : []), 'Sản phẩm Phần mềm và Dịch vụ phần mềm không chịu thuế GTGT.', ...EINV_NOTES] : [...NOTES, ...(isPc() ? PC_NOTES : []), ...(S.ivt ? [IVT_NOTE] : []), ...(hrPicked().length ? [HR_NOTE] : []), ...(S.cks.usb.on || S.cks.hsm.on ? ['Giá chữ ký số đã bao gồm VAT.'] : [])];
+const notesList = () => isTb() ? [NOTES[2], NOTES[3]] : isRn() ? [NOTES[0], NOTES[1], NOTES[4], ...RN_NOTES()] : S.line === 'inv' ? [...(build().multi ? ['Báo giá gồm nhiều gói hóa đơn để khách hàng tham khảo; khách hàng chọn 1 gói phù hợp.'] : []), 'Sản phẩm Phần mềm và Dịch vụ phần mềm không chịu thuế GTGT.', ...EINV_NOTES] : [...NOTES, ...(isPc() ? PC_NOTES : []), ...(S.ivt ? [IVT_NOTE] : []), ...(hrPicked().length ? [HR_NOTE] : []), ...(S.cks.usb.on || S.cks.hsm.on ? ['Giá chữ ký số đã bao gồm VAT.'] : [])];
 const ivtTotal = (k, term, n) => ivtLines(k, term, n).reduce((a, l) => a + l.price * l.qty - (l.disc || 0), 0);
 const IVT_NOTE = 'Đơn giá iPOS Inventory chưa bao gồm chi phí triển khai ngoại thành Hà Nội, Hồ Chí Minh.';
 const NOTES = [
@@ -720,6 +720,7 @@ const PC_NOTES = [
    FABi + Inventory: gia hạn trước 30 ngày 1 năm tặng 2 tháng, 2 năm tặng 6 tháng; gia hạn trong 30 ngày 1 năm tặng 1 tháng, 2 năm tặng 3 tháng
    HRM: gia hạn 1 năm, 2 năm tặng 6 tháng */
 const isRn = () => S.line === 'rn';
+const isTb = () => S.line === 'tb'; // tab Thiết bị: chỉ báo giá thiết bị, không có phần mềm
 const RN_WHEN = {
   early: { label: 'Trước 30 ngày', hint: 'Còn hạn trên 30 ngày', full: 'gia hạn trước 30 ngày', gift: { 1: 2, 2: 6 } },
   late:  { label: 'Trong 30 ngày', hint: 'Còn hạn 30 ngày trở xuống', full: 'gia hạn trong 30 ngày', gift: { 1: 1, 2: 3 } }
@@ -835,8 +836,9 @@ function cksLines(sig = sigState()) {
 }
 const swLines = () => isPc() ? pcLines() : S.pSwitch ? [L({ name: 'Tặng thêm 6 tháng phần mềm FABi', sub: 'Hỗ trợ chuyển đổi từ phần mềm khác', unit: 'tháng', price: FABI_MONTH, qty: 6, disc: 1500000, gift: true })] : [];
 function build() {
-  const A = [], B = [], C = [], K = isRn() ? [] : cksLines();
-  if (isRn()) {
+  const A = [], B = [], C = [], K = isRn() || isTb() ? [] : cksLines();
+  if (isTb()) {
+  } else if (isRn()) {
     A.push(...rnFabiLines()); C.push(...rnIvtLines(), ...rnHrLines());
   } else if (isInv()) {
     A.push(...invoiceLines());
@@ -851,8 +853,8 @@ function build() {
   // Tab iPOS Invoice không bán kèm thiết bị (giữ lựa chọn để khi quay lại FABi/FABiBox vẫn còn)
   if (!isInv() && !isRn()) HW.forEach(h => { const st = S.hw[h.id]; if (st.on) { const l = L({ name: h.name, desc: h.specs.join('\n'), unit: h.unit, price: h.price, qty: Math.max(1, st.qty | 0), img: h.img }); l.disc = Math.min(Math.max(0, +st.disc || 0) + (pcHw10() ? Math.round(l.total * PC_HW_RATE) : 0), l.total); if (pcHw10()) l.sub = 'Giảm 10% chương trình chuyển đổi POS PC'; B.push(l); } });
   // Tab iPOS Invoice chỉ báo giá hóa đơn điện tử: bỏ phần mềm bổ sung và chi phí triển khai (giữ lựa chọn cho tab khác)
-  if (!isInv() && !isRn() && S.ivt && IVT[S.ivt]) ivtLines(S.ivt, ivtTerm()).forEach(l => C.push(L(l)));
-  if (!isInv() && !isRn()) hrPicked().forEach(k => hrLines(k, S.hrs[k].term, S.hrs[k].n).forEach(l => C.push(L(l))));
+  if (!isInv() && !isRn() && !isTb() && S.ivt && IVT[S.ivt]) ivtLines(S.ivt, ivtTerm()).forEach(l => C.push(L(l)));
+  if (!isInv() && !isRn() && !isTb()) hrPicked().forEach(k => hrLines(k, S.hrs[k].term, S.hrs[k].n).forEach(l => C.push(L(l))));
   const P = prtLines(), D = isInv() || isRn() ? [] : depLines();
   const sum = arr => { const s = arr.reduce((a, l) => ({ total: a.total + l.total, disc: a.disc + l.disc }), { total: 0, disc: 0 }); s.final = s.total - s.disc; return s; };
   const sA = sum(A), sB = sum(B), sC = sum(C), sK = sum(K), sP = sum(P), sD = sum(D), all = [sA, sB, sC, sK, sP, sD];
@@ -867,7 +869,7 @@ const titleA = () => isRn() ? `GIA HẠN PHẦN MỀM FABi ${rnMonths(S.rn.fabi)
   : `GÓI COMBO PHẦN MỀM : POS + ${months()} THÁNG PHẦN MỀM` + (S.hddt ? ' + 10.000 HÓA ĐƠN ĐIỆN TỬ' : '') + (comboN() > 1 ? ` – ${comboN()} CỬA HÀNG` : '');
 // Các mục lớn đánh chữ theo thứ tự chỉ trên những mục có sản phẩm (bỏ B thì C thành B)
 function sections(q) {
-  return [[titleA(), q.A, q.multi ? null : q.sA], ['THIẾT BỊ MUA THÊM', q.B, q.sB], ['CHỮ KÝ SỐ HILO', q.K, q.sK], [isRn() ? 'GIA HẠN PHẦN MỀM BỔ SUNG' : 'PHẦN MỀM BỔ SUNG', q.C, q.sC], ['CHI PHÍ KẾT NỐI PARTNER', q.P, q.sP], ['CHI PHÍ TRIỂN KHAI TỈNH', q.D, q.sD]]
+  return [[titleA(), q.A, q.multi ? null : q.sA], [isTb() ? 'THIẾT BỊ' : 'THIẾT BỊ MUA THÊM', q.B, q.sB], ['CHỮ KÝ SỐ HILO', q.K, q.sK], [isRn() ? 'GIA HẠN PHẦN MỀM BỔ SUNG' : 'PHẦN MỀM BỔ SUNG', q.C, q.sC], ['CHI PHÍ KẾT NỐI PARTNER', q.P, q.sP], ['CHI PHÍ TRIỂN KHAI TỈNH', q.D, q.sD]]
     .filter(([, lines]) => lines.length)
     .map(([t, lines, s], i) => { const L = 'ABCDEF'[i]; return { title: `${L} - ${t}`, lines, s, lb: `(${L})` }; });
 }
@@ -913,13 +915,13 @@ function renderCombo() {
       ${price != null ? `<span class="pi-p">${vnd(price)}<small>${key === 'none' ? '12 tháng' : 'trọn gói'}</small></span>` : ''}</button>
       ${on ? (key === 'none' || key === 'sh' ? softExtra() : comboExtra()) : ''}</div>`;
   };
-  const sumCombo = isRn() ? `Gia hạn · ${vnd(build().grand)}` : isInv()
+  const sumCombo = isTb() ? `Chỉ thiết bị · ${vnd(build().grand)}` : isRn() ? `Gia hạn · ${vnd(build().grand)}` : isInv()
     ? `iPOS Invoice ${S.einv.pkgs.length ? [...S.einv.pkgs].sort((a, b) => (a || 1e9) - (b || 1e9)).map(p => p ? 'I-' + nfmt(p) : 'I-KHÁC').join(', ') : 'chưa chọn gói'} · ${vnd([...invoiceLines(), ...cksLines(S.einv.sig)].reduce((a, l) => a + l.total - l.disc, 0))}`
     : isBox()
     ? `FABiBox ${S.boxCombo ? 'combo' : 'phần mềm'} · ${vnd(boxPrice(S.boxCombo))}`
     : !comboN() ? 'Chưa chọn gói' : S.combo ? `${S.hddt ? 'Combo tặng HĐĐT' : 'Combo tiêu chuẩn'} · ${vnd(comboPrice(S.hddt))}` : S.sHddt ? `Phần mềm tặng HĐĐT · ${vnd(SOFT_HDDT_PRICE)}` : 'Khách chỉ mua phần mềm';
   if (folded('combo')) { $('g-combo').innerHTML = grpHead('combo', 'Chọn giải pháp', '', sumCombo); return; }
-  const lineTabs = `<div class="tabs" role="tablist" aria-label="Dòng phần mềm">${[['fabi', 'FABi'], ['box', 'FABiBox'], ['inv', 'iPOS Invoice'], ['pc', 'Convert POS PC'], ['rn', 'Gia hạn']].map(([k, t]) => `<button type="button" class="tab" role="tab" data-line="${k}" aria-selected="${S.line === k}">${t}</button>`).join('')}</div>`;
+  const lineTabs = `<div class="tabs" role="tablist" aria-label="Dòng phần mềm">${[['fabi', 'FABi'], ['box', 'FABiBox'], ['inv', 'iPOS Invoice'], ['pc', 'Convert POS PC'], ['rn', 'Gia hạn'], ['tb', 'Thiết bị']].map(([k, t]) => `<button type="button" class="tab" role="tab" data-line="${k}" aria-selected="${S.line === k}">${t}</button>`).join('')}</div>`;
   if (isInv()) {
     const e = S.einv;
     const grid = (items, attr, cur) => `<div class="pos-grid">${items.map(([v, b, sm, pr]) => `<button type="button" class="pos${cur.includes(v) ? ' on' : ''}" ${attr}="${v}" role="checkbox" aria-checked="${cur.includes(v)}"><span class="ck">${ico('check', 12)}</span><b>${b}</b>${sm ? `<small>${sm}</small>` : ''}${pr != null ? `<span class="money">${vnd(pr)}</span>` : ''}</button>`).join('')}</div>`;
@@ -937,6 +939,7 @@ function renderCombo() {
     return;
   }
   if (isRn()) { $('g-combo').innerHTML = `${grpHead('combo', 'Chọn giải pháp', '', sumCombo)}${lineTabs}${rnPicker()}`; return; }
+  if (isTb()) { $('g-combo').innerHTML = `${grpHead('combo', 'Chọn giải pháp', '', sumCombo)}${lineTabs}<div class="pc-hint" style="padding:0 4px 12px">Báo giá chỉ thiết bị, không kèm phần mềm. Chọn thiết bị ở mục bên dưới.</div>`; return; }
   if (isBox()) {
     const bplan = (key, title, price, chips) => {
       const on = (key === 'bc') === !!S.boxCombo;
@@ -1050,7 +1053,7 @@ function cksPicker(sig) {
       }).join('')}`;
 }
 function renderCks() {
-  if (isInv() || isRn()) { $('g-cks').innerHTML = ''; return; }
+  if (isInv() || isRn() || isTb()) { $('g-cks').innerHTML = ''; return; }
   const ls = cksLines(S.cks);
   const head = grpHead('cks', 'Chữ ký số HILO', 'Đã gồm VAT', ls.length ? `${ls.length} gói · ${vnd(ls.reduce((a, l) => a + l.total, 0))}` : 'Chưa chọn');
   $('g-cks').innerHTML = folded('cks') ? head : head + cksPicker(S.cks);
@@ -1075,7 +1078,7 @@ function renderFx() {
 function renderHW() {
   if (isInv() || isRn()) { $('g-hw').innerHTML = ''; return; }
   const n = HW.filter(h => S.hw[h.id].on).length;
-  const head = grpHead('hw', 'Thiết bị mua thêm', 'Đã gồm VAT', n ? `${n} thiết bị đã chọn` : 'Chưa chọn thiết bị');
+  const head = grpHead('hw', isTb() ? 'Thiết bị' : 'Thiết bị mua thêm', 'Đã gồm VAT', n ? `${n} thiết bị đã chọn` : 'Chưa chọn thiết bị');
   if (folded('hw')) { $('g-hw').innerHTML = head; return; }
   const tab = HW_TABS.some(t => t[0] === S.hwTab) ? S.hwTab : 'printer';
   const tabs = `<div class="tabs" role="tablist" aria-label="Nhóm thiết bị">${HW_TABS.map(([k, label]) => {
@@ -1111,7 +1114,7 @@ function renderPrt() {
   }).join('');
 }
 function renderSoft() {
-  if (isInv() || isRn()) { $('g-soft').innerHTML = ''; return; }
+  if (isInv() || isRn() || isTb()) { $('g-soft').innerHTML = ''; return; }
   const hrRow = (k) => {
     const g = S.hrs[k], on = !!g, h = HR[k];
     return `<div class="pi${on ? ' on' : ''}"><button type="button" class="pi-m" data-hr="${k}" aria-pressed="${on}">
@@ -1382,7 +1385,7 @@ function plainText() {
   const q = build(), c = S.c, out = [];
   const money = n => vnd(n) + 'đ';
   const priceLine = (total, final) => final < total ? `${money(final)} (giá gốc ${money(total)}, giảm ${money(total - final)})` : money(final);
-  out.push(`BÁO GIÁ ${isInv() ? 'iPOS Invoice' : isBox() ? 'FABiBox' : isPc() ? 'FABi – Chương trình chuyển đổi POS PC' : isRn() ? 'GIA HẠN PHẦN MỀM' : 'FABi'} – iPOS.vn`);
+  out.push(`BÁO GIÁ ${isInv() ? 'iPOS Invoice' : isBox() ? 'FABiBox' : isPc() ? 'FABi – Chương trình chuyển đổi POS PC' : isRn() ? 'GIA HẠN PHẦN MỀM' : isTb() ? 'THIẾT BỊ' : 'FABi'} – iPOS.vn`);
   if (c.ten) out.push(`Kính gửi: ${c.ten}${c.mohinh ? ' – ' + c.mohinh : ''}`);
   out.push(`Ngày: ${fmtDate(c.ngay)}`);
 
@@ -1418,14 +1421,15 @@ function plainText() {
     }
   }
   // Thiết bị
+  if (isTb()) out.push('');
   if (!isInv()) q.B.forEach(l => out.push(`• ${l.name}${l.qty > 1 ? ' × ' + l.qty : ''}: ${priceLine(l.total, l.total - l.disc)}${pcHw10() ? ' – giảm 10% chuyển đổi POS PC' : ''}`));
   if (!isInv()) q.K.forEach(l => out.push(`• ${l.name} (${l.sub}): ${money(l.total)}`));
   // Phần mềm bổ sung: mỗi gói 1 dòng
-  if (!isInv() && !isRn() && S.ivt && IVT[S.ivt]) {
+  if (!isInv() && !isRn() && !isTb() && S.ivt && IVT[S.ivt]) {
     const t = ivtLines(S.ivt, ivtTerm()).reduce((a, l) => a + l.price * l.qty, 0), f = ivtTotal(S.ivt, ivtTerm());
     out.push(`• ${IVT[S.ivt].name} – ${HR_TERMS[ivtTerm()].label}${S.ivtN > 1 ? ` × ${S.ivtN} cửa hàng` : ''}: ${priceLine(t, f)}`);
   }
-  if (!isInv() && !isRn()) hrPicked().forEach(k => {
+  if (!isInv() && !isRn() && !isTb()) hrPicked().forEach(k => {
     const g = S.hrs[k], t = hrLines(k, g.term, g.n).reduce((a, l) => a + l.price * l.qty, 0), f = hrTotal(k, g.term, g.n);
     out.push(`• Chấm công ${HR[k].name} – ${HR_TERMS[g.term].label}${g.n > 1 ? ` × ${g.n} cửa hàng` : ''}: ${priceLine(t, f)}`);
   });
@@ -1447,7 +1451,7 @@ $('btn-copy').onclick = () => {
 /* ---------- Xuất file ---------- */
 let downloads = null;
 (async () => { try { downloads = window.claude ? await window.claude.use('downloads') : null; } catch (e) { downloads = null; } })();
-const fileBase = () => 'Bao_gia_' + (isInv() ? 'iPOS_Invoice' : isBox() ? 'FABiBox' : isPc() ? 'FABi_Convert_POS_PC' : isRn() ? 'Gia_han' : 'FABi') + '_' + ((S.c.ten || 'khach_hang').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^\w]+/g, '_')) + '_' + (S.c.ngay || today()).replace(/-/g, '');
+const fileBase = () => 'Bao_gia_' + (isInv() ? 'iPOS_Invoice' : isBox() ? 'FABiBox' : isPc() ? 'FABi_Convert_POS_PC' : isRn() ? 'Gia_han' : isTb() ? 'Thiet_bi' : 'FABi') + '_' + ((S.c.ten || 'khach_hang').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^\w]+/g, '_')) + '_' + (S.c.ngay || today()).replace(/-/g, '');
 async function offer(filename, data) {
   if (!downloads) {
     // Ngoài claude.ai (web riêng): tải trực tiếp qua trình duyệt
