@@ -855,7 +855,7 @@ function build() {
   // Tab iPOS Invoice chỉ báo giá hóa đơn điện tử: bỏ phần mềm bổ sung và chi phí triển khai (giữ lựa chọn cho tab khác)
   if (!isInv() && !isRn() && !isTb() && S.ivt && IVT[S.ivt]) ivtLines(S.ivt, ivtTerm()).forEach(l => C.push(L(l)));
   if (!isInv() && !isRn() && !isTb()) hrPicked().forEach(k => hrLines(k, S.hrs[k].term, S.hrs[k].n).forEach(l => C.push(L(l))));
-  const P = prtLines(), D = isInv() || isRn() ? [] : depLines();
+  const P = prtLines(), D = isInv() || isRn() || isTb() ? [] : depLines();
   const sum = arr => { const s = arr.reduce((a, l) => ({ total: a.total + l.total, disc: a.disc + l.disc }), { total: 0, disc: 0 }); s.final = s.total - s.disc; return s; };
   const sA = sum(A), sB = sum(B), sC = sum(C), sK = sum(K), sP = sum(P), sD = sum(D), all = [sA, sB, sC, sK, sP, sD];
   const tot = k => all.reduce((a, x) => a + x[k], 0);
@@ -1199,7 +1199,7 @@ function renderDoc() {
 }
 
 function renderDep() {
-  if (isInv() || isRn()) { $('g-dep').innerHTML = ''; return; }
+  if (isInv() || isRn() || isTb()) { $('g-dep').innerHTML = ''; return; }
   const d = S.dep, days = Math.max(1, d.days | 0), tot = d.price * days;
   const head = grpHead('dep', 'Chi phí triển khai tỉnh', 'Tính theo ngày', d.on ? (d.price > 0 ? `${days} ngày · ${vnd(tot)}` : 'Chưa nhập đơn giá') : 'Chưa chọn');
   if (folded('dep')) { $('g-dep').innerHTML = head; return; }
